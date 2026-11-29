@@ -8,7 +8,7 @@ from myfinance.application.dto import SpendingComparisonMessage
 from myfinance.application.ports import LanguageModel
 from myfinance.domain.models import ChatMessage
 
-__all__ = ["OpenCodeSpendingComparisonNarrator"]
+__all__ = ["LlmSpendingComparisonNarrator"]
 
 _SYSTEM_PROMPT = (
     "Você é um assistente financeiro pessoal. Responda em português do "
@@ -19,7 +19,7 @@ _SYSTEM_PROMPT = (
 )
 
 
-class OpenCodeSpendingComparisonNarrator:
+class LlmSpendingComparisonNarrator:
     """Asks the model for a short narrative around a computed comparison."""
 
     def __init__(self, model: LanguageModel) -> None:

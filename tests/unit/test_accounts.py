@@ -23,7 +23,7 @@ def make_settings(tmp_path: Path, *, file_name: str = "accounts.toml") -> Settin
         _env_file=None,
         accounts_file=tmp_path / file_name,
         telegram_bot_token="123:abc",
-        opencode_api_key="shared-key",
+        deepseek_api_key="shared-key",
         timezone="America/Sao_Paulo",
     )
 
@@ -80,8 +80,8 @@ def test_loads_accounts_with_their_own_database_and_settings(
         AccountPluggyItem(item_id=first_item, connector_name="Banco A"),
         AccountPluggyItem(item_id=second_item),
     )
-    assert victor.settings.opencode_api_key is not None
-    assert victor.settings.opencode_api_key.get_secret_value() == "shared-key"
+    assert victor.settings.deepseek_api_key is not None
+    assert victor.settings.deepseek_api_key.get_secret_value() == "shared-key"
     assert victor.settings.telegram_bot_token is not None
     assert victor.settings.telegram_bot_token.get_secret_value() == "123:abc"
     assert victor.settings.timezone == "America/Sao_Paulo"

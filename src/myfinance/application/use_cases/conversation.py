@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from myfinance.application.dto import (
     ChatReply,
     HandleMessageResult,
@@ -19,6 +21,7 @@ from myfinance.application.ports import (
     MessageIntentRouter,
     MessageParser,
 )
+from myfinance.application.use_cases.agent import AnswerQuestionUseCase
 from myfinance.application.use_cases.banking import HandleBankingQueryUseCase
 from myfinance.application.use_cases.common import run_with_timeout
 from myfinance.application.use_cases.comparison import (
@@ -35,8 +38,15 @@ from myfinance.application.use_cases.insights import (
 )
 from myfinance.application.use_cases.plans import GetSpendingPlanUseCase
 from myfinance.application.use_cases.spending import SearchSpendingUseCase
+from myfinance.domain.models import ChatMessage
 
 __all__ = ["HandleConversationMessageUseCase", "HandleMessageUseCase"]
+
+# Intents the agent never sees: a registration writes to the database, and
+# help/income are static text that would only cost a round-trip.
+_DETERMINISTIC = frozenset(
+    {MessageIntent.REGISTER, MessageIntent.HELP, MessageIntent.INCOME}
+)
 
 _SPENDING_SEARCH_TIMEOUT_SECONDS = 45
 _SPENDING_PLAN_TIMEOUT_SECONDS = 60
@@ -168,20 +178,33 @@ class HandleMessageUseCase:
 
 
 class HandleConversationMessageUseCase:
-    """Route a message once and dispatch it to banking or finance."""
+    """Route a message once and dispatch it to the agent, banking or finance."""
 
     def __init__(
         self,
         router: MessageIntentRouter,
         banking: HandleBankingQueryUseCase,
         messages: HandleMessageUseCase,
+        agent: AnswerQuestionUseCase | None = None,
     ) -> None:
         self._router = router
         self._banking = banking
         self._messages = messages
+        self._agent = agent
 
-    async def execute(self, text: str) -> ChatReply:
+    async def execute(
+        self, text: str, history: Sequence[ChatMessage] = ()
+    ) -> ChatReply:
         decision = await self._router.route(text)
+
+        # The agent owns the questions, where composing several queries is the
+        # whole point. Registering an expense stays deterministic: it is the
+        # high-volume path and a wrong guess there writes to the database.
+        if self._agent is not None and decision.intent not in _DETERMINISTIC:
+            answer = await self._agent.execute(text, history)
+            if answer is not None:
+                return answer
+
         if decision.intent is MessageIntent.BANKING:
             answer = await self._banking.execute(
                 text, intent=decision.banking_intent

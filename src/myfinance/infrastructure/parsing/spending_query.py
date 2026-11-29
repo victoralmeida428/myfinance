@@ -19,7 +19,7 @@ from myfinance.infrastructure.parsing.dates import normalize, strip_edges
 
 __all__ = [
     "DeterministicSpendingQueryParser",
-    "OpenCodeSpendingQueryParser",
+    "LlmSpendingQueryParser",
 ]
 
 _ALIMENTACAO_SYNONYMS = frozenset(
@@ -233,7 +233,7 @@ def _spending_query_prompt(today: date) -> str:
     )
 
 
-class OpenCodeSpendingQueryParser:
+class LlmSpendingQueryParser:
     """Asks a language model for strict JSON and validates the result."""
 
     def __init__(self, model: LanguageModel) -> None:

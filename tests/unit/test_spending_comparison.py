@@ -22,7 +22,7 @@ from myfinance.domain.categories import Category
 from myfinance.domain.entries import Entry, EntryKind
 from myfinance.domain.money import Money
 from myfinance.infrastructure.parsing.comparison import (
-    OpenCodeSpendingComparisonNarrator,
+    LlmSpendingComparisonNarrator,
 )
 
 TODAY = date(2026, 10, 24)
@@ -264,7 +264,7 @@ def comparison_message() -> SpendingComparisonMessage:
 
 
 async def test_narrator_returns_the_trimmed_model_answer() -> None:
-    narrator = OpenCodeSpendingComparisonNarrator(
+    narrator = LlmSpendingComparisonNarrator(
         FakeLanguageModel("  Você gastou mais com uber.  ")
     )
 
@@ -275,7 +275,7 @@ async def test_narrator_returns_the_trimmed_model_answer() -> None:
 
 async def test_narrator_prompt_carries_the_computed_numbers() -> None:
     model = FakeLanguageModel("narrativa")
-    narrator = OpenCodeSpendingComparisonNarrator(model)
+    narrator = LlmSpendingComparisonNarrator(model)
 
     await narrator.narrate(comparison_message())
 

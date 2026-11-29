@@ -22,3 +22,43 @@ its own SQLite database.
 4. Start the bot with `make run` locally or `make up` / `make deploy` in Docker.
    The bot refuses to start when `accounts.toml` is missing; `make up` and
    `make deploy` also check for the file before starting.
+
+## Agentic chat
+
+With `AGENT_ENABLED=true` the free-form chat stops being a classifier. Instead
+of routing each message to a single use case, the model is handed the finance
+tools and decides which queries to run, how many times and with which filters,
+then writes the reply. That is what makes composed questions work — "gastei
+mais com delivery em setembro ou em outubro?" becomes two queries and one
+answer.
+
+Registering an expense (`almoço hoje 45`), `/comandos`, help and income stay on
+the deterministic path. The agent only handles questions, and whenever it
+cannot answer — provider down, step budget spent, empty reply — the previous
+deterministic path answers instead. With `AGENT_ENABLED` unset, nothing
+changes.
+
+Every amount the model quotes comes from a tool payload, which carries both the
+integer cents and the pt-BR string. The prompt forbids arithmetic, so the bot
+never shows a number the model computed itself.
+
+## MCP server
+
+The same tools are served over MCP, so Claude Code or Claude Desktop can query
+your finances directly:
+
+```sh
+claude mcp add myfinance -- uv --directory $PWD run python mcp_server.py
+```
+
+Or inspect them by hand:
+
+```sh
+npx @modelcontextprotocol/inspector uv run python mcp_server.py
+```
+
+One process serves one account (`--account <id>`, defaulting to the first in
+`accounts.toml`), because putting two people's finances in a single tool
+namespace would let one question read the other's data. Two accounts means two
+entries in the MCP client's config. The server needs no LLM key — the model
+lives in the client.

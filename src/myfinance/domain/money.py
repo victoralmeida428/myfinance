@@ -7,7 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from myfinance.domain.exceptions import InvalidAmount
 
-__all__ = ["Money"]
+__all__ = ["Money", "format_brl"]
 
 _CENT = Decimal("0.01")
 
@@ -31,3 +31,10 @@ class Money:
             raise InvalidAmount("amount must be a Decimal.")
         quantized = amount.quantize(_CENT, rounding=ROUND_HALF_UP)
         return cls(int(quantized * 100))
+
+
+def format_brl(cents: int) -> str:
+    """Render ``cents`` as Brazilian currency (``123456`` -> ``R$ 1.234,56``)."""
+    sign = "-" if cents < 0 else ""
+    reais, centavos = divmod(abs(cents), 100)
+    return f"{sign}R$ {reais:,}".replace(",", ".") + f",{centavos:02d}"

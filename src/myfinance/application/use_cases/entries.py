@@ -119,7 +119,10 @@ class GetPeriodSummaryUseCase:
         period = resolve_period(reference, today=self._clock.today())
         if period is None:
             return None
-        start, end = period
+        return await self.execute_window(*period)
+
+    async def execute_window(self, start: date, end: date) -> PeriodSummary:
+        """Summarize an explicit inclusive window."""
         entries = await self._repository.list_between(start, end)
         bank_expenses = ()
         if self._bank_expenses is not None:
@@ -188,6 +191,10 @@ class GetPeriodDetailsUseCase:
 
     async def execute(self, reference: str | None = None) -> PeriodDetails:
         start, end = self._resolve_period(reference)
+        return await self.execute_window(start, end)
+
+    async def execute_window(self, start: date, end: date) -> PeriodDetails:
+        """List the realized items of an explicit inclusive window."""
         entries = await self._repository.list_between(start, end)
         bank_expenses = ()
         if self._bank_expenses is not None:

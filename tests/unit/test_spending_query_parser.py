@@ -13,7 +13,7 @@ from myfinance.application.errors import ProviderError
 from myfinance.domain.categories import Category
 from myfinance.infrastructure.parsing.spending_query import (
     DeterministicSpendingQueryParser,
-    OpenCodeSpendingQueryParser,
+    LlmSpendingQueryParser,
 )
 
 TODAY = date(2026, 10, 20)
@@ -65,7 +65,7 @@ async def test_llm_extracts_period_and_merchant_keywords() -> None:
             keywords=["uber"],
         )
     )
-    parser = OpenCodeSpendingQueryParser(model)
+    parser = LlmSpendingQueryParser(model)
 
     result = await parser.parse(UBER_TEXT, today=TODAY)
 
@@ -78,7 +78,7 @@ async def test_llm_extracts_period_and_merchant_keywords() -> None:
 
 async def test_llm_keeps_the_raw_user_message_and_today_context() -> None:
     model = FakeLanguageModel(query_body(period_reference="esse mes"))
-    parser = OpenCodeSpendingQueryParser(model)
+    parser = LlmSpendingQueryParser(model)
 
     await parser.parse(UBER_TEXT, today=TODAY)
 
@@ -88,7 +88,7 @@ async def test_llm_keeps_the_raw_user_message_and_today_context() -> None:
 
 async def test_llm_maps_alimentos_to_the_food_category() -> None:
     model = FakeLanguageModel(query_body(category="alimentacao"))
-    parser = OpenCodeSpendingQueryParser(model)
+    parser = LlmSpendingQueryParser(model)
 
     result = await parser.parse(FOOD_TEXT, today=TODAY)
 
@@ -101,7 +101,7 @@ async def test_llm_maps_alimentos_to_the_food_category() -> None:
 
 async def test_llm_keeps_posto_as_keyword_without_a_category() -> None:
     model = FakeLanguageModel(query_body(keywords=["posto"]))
-    parser = OpenCodeSpendingQueryParser(model)
+    parser = LlmSpendingQueryParser(model)
 
     result = await parser.parse(POSTO_TEXT, today=TODAY)
 
@@ -112,7 +112,7 @@ async def test_llm_keeps_posto_as_keyword_without_a_category() -> None:
 
 async def test_llm_normalizes_keywords_to_lowercase_without_accents() -> None:
     model = FakeLanguageModel(query_body(keywords=["POSTO", "Combustível", "posto"]))
-    parser = OpenCodeSpendingQueryParser(model)
+    parser = LlmSpendingQueryParser(model)
 
     result = await parser.parse(POSTO_TEXT, today=TODAY)
 
@@ -133,13 +133,13 @@ async def test_llm_normalizes_keywords_to_lowercase_without_accents() -> None:
     ],
 )
 async def test_llm_returns_none_for_malformed_output(reply: str) -> None:
-    parser = OpenCodeSpendingQueryParser(FakeLanguageModel(reply))
+    parser = LlmSpendingQueryParser(FakeLanguageModel(reply))
 
     assert await parser.parse(UBER_TEXT, today=TODAY) is None
 
 
 async def test_llm_rejects_a_query_without_category_or_keywords() -> None:
-    parser = OpenCodeSpendingQueryParser(
+    parser = LlmSpendingQueryParser(
         FakeLanguageModel(query_body(period_reference="essa semana"))
     )
 
@@ -147,7 +147,7 @@ async def test_llm_rejects_a_query_without_category_or_keywords() -> None:
 
 
 async def test_llm_provider_error_propagates() -> None:
-    parser = OpenCodeSpendingQueryParser(
+    parser = LlmSpendingQueryParser(
         FakeLanguageModel(error=ProviderError("provider down"))
     )
 

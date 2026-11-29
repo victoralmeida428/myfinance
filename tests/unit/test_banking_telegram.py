@@ -1,5 +1,6 @@
 """Unit tests for the Telegram banking layer (no network, no real bot)."""
 
+from collections.abc import Sequence
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +14,7 @@ from myfinance.application.dto import (
     TransactionsAnswer,
 )
 from myfinance.domain.banking import BankAccount, BankIdentity, BankTransaction
+from myfinance.domain.models import ChatMessage
 from myfinance.presentation.telegram.conversation import TelegramConversation
 from myfinance.presentation.telegram.formatting import (
     format_banking,
@@ -68,7 +70,9 @@ class FakeManual:
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    async def execute(self, text: str) -> NeedsClarification:
+    async def execute(
+        self, text: str, history: Sequence[ChatMessage] = ()
+    ) -> NeedsClarification:
         self.calls.append(text)
         return NeedsClarification("manual path")
 
@@ -132,7 +136,7 @@ class FakeIncoming:
         self._banking = banking
         self._manual = manual
 
-    async def execute(self, text: str):
+    async def execute(self, text: str, history: Sequence[ChatMessage] = ()):
         if self._banking is not None:
             answer = await self._banking.execute(text)
             if answer is not None:

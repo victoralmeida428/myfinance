@@ -6,6 +6,7 @@ ports. Handlers receive the conversation and the command use cases ready to use.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -17,7 +18,10 @@ from myfinance.application.ports import (
     ProcessedUpdateRepository,
     SpendingQueryParser,
 )
+from myfinance.application.tools.finance import build_finance_tools
+from myfinance.application.tools.registry import ToolRegistry
 from myfinance.application.use_cases import (
+    AnswerQuestionUseCase,
     CompareSpendingUseCase,
     ExplainFailureUseCase,
     GetDailySummaryUseCase,
@@ -40,28 +44,31 @@ from myfinance.infrastructure.categorization import (
     JevCategoryClassifier,
     KeywordCategoryClassifier,
 )
+from myfinance.infrastructure.cached_bank_expenses import (
+    CachedBankExpenseProvider,
+)
 from myfinance.infrastructure.clock import SystemClock
-from myfinance.infrastructure.opencode import OpenCodeLanguageModel
+from myfinance.infrastructure.deepseek import DeepSeekLanguageModel
 from myfinance.infrastructure.parsing.comparison import (
-    OpenCodeSpendingComparisonNarrator,
+    LlmSpendingComparisonNarrator,
 )
 from myfinance.infrastructure.parsing.composite import CompositeMessageParser
 from myfinance.infrastructure.parsing.dates import PortugueseDateResolver
 from myfinance.infrastructure.parsing.deterministic import (
     DeterministicMessageParser,
 )
-from myfinance.infrastructure.parsing.follow_up import OpenCodeFollowUpResolver
+from myfinance.infrastructure.parsing.follow_up import LlmFollowUpResolver
 from myfinance.infrastructure.parsing.gate import JevLLMGate
-from myfinance.infrastructure.parsing.llm import OpenCodeMessageParser
+from myfinance.infrastructure.parsing.llm import LlmMessageParser
 from myfinance.infrastructure.parsing.references import (
     PortugueseDateReferenceExtractor,
 )
 from myfinance.infrastructure.parsing.spending_plan import (
-    OpenCodeSpendingPlanNarrator,
+    LlmSpendingPlanNarrator,
 )
 from myfinance.infrastructure.parsing.spending_query import (
     DeterministicSpendingQueryParser,
-    OpenCodeSpendingQueryParser,
+    LlmSpendingQueryParser,
 )
 from myfinance.infrastructure.pluggy_bank_expenses import (
     PluggyBankExpenseProvider,
@@ -89,9 +96,12 @@ __all__ = [
     "BotContainer",
     "build_bot_accounts",
     "build_container",
+    "build_finance_registry",
     "build_follow_up_resolver",
     "build_spending_parser",
 ]
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +147,7 @@ def build_container(settings: Settings) -> BotContainer:
 
     parser = CompositeMessageParser(
         DeterministicMessageParser(resolver, category_classifier),
-        OpenCodeMessageParser(model, category_classifier)
+        LlmMessageParser(model, category_classifier)
         if model is not None
         else None,
         JevLLMGate(settings) if _has_categorizer_token(settings) else None,
@@ -190,7 +200,7 @@ def build_container(settings: Settings) -> BotContainer:
         spending_search,
         clock,
         narrator=(
-            OpenCodeSpendingComparisonNarrator(model)
+            LlmSpendingComparisonNarrator(model)
             if model is not None
             else None
         ),
@@ -199,7 +209,7 @@ def build_container(settings: Settings) -> BotContainer:
         entries,
         bank_expenses,
         clock,
-        OpenCodeSpendingPlanNarrator(model) if model is not None else None,
+        LlmSpendingPlanNarrator(model) if model is not None else None,
     )
     period_details = GetPeriodDetailsUseCase(
         entries,
@@ -226,14 +236,39 @@ def build_container(settings: Settings) -> BotContainer:
     memory = SqliteConversationMemory(database)
     follow_up = build_follow_up_resolver(settings, model)
 
+    agent = None
+    if settings.agent_enabled and model is not None:
+        agent = AnswerQuestionUseCase(
+            model,
+            # One registry per turn, each over its own bank cache, so a stale
+            # window never leaks from one question into the next.
+            lambda: _finance_registry(
+                entries=entries,
+                bank_expenses=CachedBankExpenseProvider(bank_expenses),
+                clock=clock,
+                banking=banking,
+                resolver=resolver,
+                spending_parser=spending_parser,
+            ),
+            clock,
+            max_steps=settings.agent_max_steps,
+            timeout_seconds=settings.agent_timeout_seconds,
+        )
+    elif settings.agent_enabled:
+        _LOGGER.warning(
+            "AGENT_ENABLED is set but no DeepSeek key is configured; "
+            "falling back to the deterministic path."
+        )
+
     return BotContainer(
         conversation=TelegramConversation(
             incoming=HandleConversationMessageUseCase(
-                message_router, banking, messages
+                message_router, banking, messages, agent
             ),
             memory=memory,
             follow_up=follow_up,
             explain_failure=explain_failure,
+            rewrite_follow_ups=agent is None,
         ),
         summary=GetSummaryUseCase(period_summary, summary),
         details=GetDayDetailsUseCase(entries, clock, resolver),
@@ -242,12 +277,78 @@ def build_container(settings: Settings) -> BotContainer:
     )
 
 
+def build_finance_registry(settings: Settings) -> ToolRegistry:
+    """Build the finance tool surface on its own, without the Telegram bot.
+
+    The MCP server uses this: the model lives in the MCP client, so no LLM key
+    is needed here and none is read.
+    """
+    clock = SystemClock(settings.timezone)
+    resolver = PortugueseDateResolver()
+    database = SqliteDatabase(settings.database_path)
+    entries = SqliteEntryRepository(database)
+    items = SqlitePluggyItemRepository(database)
+    provider = PluggyBankingProvider(settings)
+    bank_expenses = PluggyBankExpenseProvider(
+        provider, items, _build_classifier(settings)
+    )
+    banking = HandleBankingQueryUseCase(
+        CompositeIntentRouter(KeywordIntentRouter(), None),
+        items,
+        provider,
+        SqliteBankingRepository(database),
+        clock,
+        resolver,
+        PortugueseDateReferenceExtractor(),
+    )
+    return _finance_registry(
+        entries=entries,
+        bank_expenses=bank_expenses,
+        clock=clock,
+        banking=banking,
+        resolver=resolver,
+        spending_parser=DeterministicSpendingQueryParser(),
+    )
+
+
+def _finance_registry(
+    *,
+    entries: SqliteEntryRepository,
+    bank_expenses: PluggyBankExpenseProvider | CachedBankExpenseProvider,
+    clock: SystemClock,
+    banking: HandleBankingQueryUseCase,
+    resolver: PortugueseDateResolver,
+    spending_parser: SpendingQueryParser,
+) -> ToolRegistry:
+    """Rebuild the query use cases over one bank provider and expose them.
+
+    The use cases are cheap value-like objects, so building them per turn costs
+    nothing and keeps each registry bound to its own bank provider.
+    """
+    references = PortugueseDateReferenceExtractor()
+    return build_finance_tools(
+        clock=clock,
+        spending_search=SearchSpendingUseCase(
+            entries, bank_expenses, clock, references, resolver, spending_parser
+        ),
+        period_summary=GetPeriodSummaryUseCase(entries, clock, bank_expenses),
+        period_details=GetPeriodDetailsUseCase(
+            entries, bank_expenses, clock, references, resolver
+        ),
+        # No narrator: the plan's prose is the agent's job, and a second
+        # chained LLM call would only slow the turn down.
+        spending_plan=GetSpendingPlanUseCase(entries, bank_expenses, clock),
+        top_month=GetTopSpendingMonthUseCase(entries, bank_expenses, clock),
+        banking=banking,
+    )
+
+
 def build_spending_parser(
     settings: Settings, model: LanguageModel | None
 ) -> SpendingQueryParser:
     """Choose the LLM parser when a model is configured, else the fallback."""
-    if model is not None and _has_opencode_key(settings):
-        return OpenCodeSpendingQueryParser(model)
+    if model is not None and _has_llm_key(settings):
+        return LlmSpendingQueryParser(model)
     return DeterministicSpendingQueryParser()
 
 
@@ -255,9 +356,9 @@ def build_follow_up_resolver(
     settings: Settings, model: LanguageModel | None
 ) -> FollowUpResolver | None:
     """Build the follow-up resolver only when a language model is available."""
-    if model is None or not _has_opencode_key(settings):
+    if model is None or not _has_llm_key(settings):
         return None
-    return OpenCodeFollowUpResolver(model)
+    return LlmFollowUpResolver(model)
 
 
 def _build_classifier(
@@ -272,14 +373,14 @@ def _build_classifier(
 
 
 def _build_model(settings: Settings) -> LanguageModel | None:
-    if not _has_opencode_key(settings):
+    if not _has_llm_key(settings):
         return None
-    return OpenCodeLanguageModel(settings)
+    return DeepSeekLanguageModel(settings)
 
 
-def _has_opencode_key(settings: Settings) -> bool:
-    """Return whether an OpenCode API key is configured for the LLM fallback."""
-    secret = settings.opencode_api_key
+def _has_llm_key(settings: Settings) -> bool:
+    """Return whether a DeepSeek API key is configured for the LLM fallback."""
+    secret = settings.deepseek_api_key
     if secret is None:
         return False
     return bool(secret.get_secret_value().strip())

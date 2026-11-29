@@ -12,7 +12,7 @@ from myfinance.application.dto import SpendingPlanMessage
 from myfinance.application.ports import LanguageModel
 from myfinance.domain.models import ChatMessage
 
-__all__ = ["OpenCodeSpendingPlanNarrator"]
+__all__ = ["LlmSpendingPlanNarrator"]
 
 _SYSTEM_PROMPT = (
     "Você é um assistente financeiro pessoal. Responda em português do "
@@ -23,7 +23,7 @@ _SYSTEM_PROMPT = (
 )
 
 
-class OpenCodeSpendingPlanNarrator:
+class LlmSpendingPlanNarrator:
     """Asks a language model for a short narrative around a spending plan."""
 
     def __init__(self, model: LanguageModel) -> None:

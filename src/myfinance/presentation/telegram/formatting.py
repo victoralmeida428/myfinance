@@ -14,6 +14,7 @@ from datetime import date
 
 from myfinance.application.dto import (
     AccountsAnswer,
+    AgentAnswer,
     BankingAnswer,
     ChatReply,
     HelpMessage,
@@ -33,6 +34,7 @@ from myfinance.application.dto import (
 )
 from myfinance.domain.categories import Category
 from myfinance.domain.entries import Entry, EntryKind
+from myfinance.domain.money import format_brl
 from myfinance.presentation.telegram.commands import HELP_TEXT
 from myfinance.domain.summary import (
     BalanceStatus,
@@ -100,13 +102,6 @@ _MONTH_NAMES: tuple[str, ...] = (
 )
 
 
-def format_brl(cents: int) -> str:
-    """Render ``cents`` as Brazilian currency (``123456`` -> ``R$ 1.234,56``)."""
-    sign = "-" if cents < 0 else ""
-    reais, centavos = divmod(abs(cents), 100)
-    return f"{sign}R$ {reais:,}".replace(",", ".") + f",{centavos:02d}"
-
-
 def format_date(day: date) -> str:
     """Render ``day`` in the Brazilian ``DD/MM/YYYY`` format."""
     return f"{day:%d/%m/%Y}"
@@ -137,6 +132,8 @@ def format_banking(answer: BankingAnswer) -> str:
 
 def format_reply(reply: ChatReply) -> str:
     """Render any reply produced by the conversation flow."""
+    if isinstance(reply, AgentAnswer):
+        return reply.text
     if isinstance(
         reply, (AccountsAnswer, TransactionsAnswer, IdentityAnswer, NoPluggyItem)
     ):

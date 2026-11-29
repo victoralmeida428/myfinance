@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 
 from myfinance.application.dto import NeedsClarification, SpendingAnswerMessage
@@ -21,9 +22,11 @@ class FakeIncoming:
         self._reply = reply or NeedsClarification("preciso de mais contexto")
         self._error = error
         self.calls: list[str] = []
+        self.histories: list[tuple[ChatMessage, ...]] = []
 
-    async def execute(self, text: str):
+    async def execute(self, text: str, history: Sequence[ChatMessage] = ()):
         self.calls.append(text)
+        self.histories.append(tuple(history))
         if self._error is not None:
             raise self._error
         return self._reply

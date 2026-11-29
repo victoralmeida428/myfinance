@@ -14,7 +14,7 @@ from myfinance.application.ports import LanguageModel
 from myfinance.domain.models import ChatMessage
 from myfinance.infrastructure.parsing.amounts import find_amount
 
-__all__ = ["OpenCodeFollowUpResolver", "looks_like_follow_up"]
+__all__ = ["LlmFollowUpResolver", "looks_like_follow_up"]
 
 _SYSTEM_PROMPT = (
     "Você ajuda a interpretar conversas sobre finanças pessoais em português "
@@ -181,7 +181,7 @@ def looks_like_follow_up(text: str) -> bool:
     return len(words) <= _MAX_FOLLOW_UP_WORDS
 
 
-class OpenCodeFollowUpResolver:
+class LlmFollowUpResolver:
     """Asks a language model to make a follow-up question standalone."""
 
     def __init__(self, model: LanguageModel) -> None:

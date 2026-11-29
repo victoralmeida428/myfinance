@@ -37,7 +37,7 @@ def _system_prompt(today: date) -> str:
     )
 
 
-class OpenCodeMessageParser:
+class LlmMessageParser:
     """Asks a language model for strict JSON and validates the result."""
 
     def __init__(

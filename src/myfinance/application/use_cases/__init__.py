@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from myfinance.application.use_cases.agent import AnswerQuestionUseCase
 from myfinance.application.use_cases.banking import (
     HandleBankingQueryUseCase,
     RegisterPluggyItemUseCase,
 )
 from myfinance.application.use_cases.chat import (
-    ChatUseCase,
     CreateConnectTokenUseCase,
     ExplainFailureUseCase,
 )
@@ -33,7 +33,7 @@ from myfinance.application.use_cases.plans import GetSpendingPlanUseCase
 from myfinance.application.use_cases.spending import SearchSpendingUseCase
 
 __all__ = [
-    "ChatUseCase",
+    "AnswerQuestionUseCase",
     "CompareSpendingUseCase",
     "CreateConnectTokenUseCase",
     "ExplainFailureUseCase",

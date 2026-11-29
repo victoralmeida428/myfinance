@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal, Protocol
 from uuid import UUID
@@ -24,9 +25,16 @@ from myfinance.domain.banking import (
 )
 from myfinance.domain.categories import Category
 from myfinance.domain.entries import Entry
-from myfinance.domain.models import ChatMessage, ClientUserId, ConnectToken
+from myfinance.application.tools.registry import ToolDefinition
+from myfinance.domain.models import (
+    ChatMessage,
+    ClientUserId,
+    ConnectToken,
+    ToolCall,
+)
 
 __all__ = [
+    "AssistantTurn",
     "BankExpenseProvider",
     "BankingProvider",
     "BankingRepository",
@@ -50,6 +58,7 @@ __all__ = [
     "SpendingPlanNarrator",
     "SpendingQueryParser",
     "SummaryIntentGate",
+    "ToolCallingLanguageModel",
 ]
 
 
@@ -70,12 +79,25 @@ class ConnectTokenProvider(Protocol):
 class LanguageModel(Protocol):
     """Completes a chat conversation and returns the assistant text."""
 
-    async def complete(
+    async def complete(self, messages: Sequence[ChatMessage]) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AssistantTurn:
+    """One assistant step: free text, tool calls to run, or both."""
+
+    text: str | None
+    tool_calls: tuple[ToolCall, ...] = ()
+
+
+class ToolCallingLanguageModel(Protocol):
+    """Completes a conversation in which the model may call tools."""
+
+    async def complete_with_tools(
         self,
         messages: Sequence[ChatMessage],
-        *,
-        session_id: str | None = None,
-    ) -> str: ...
+        tools: Sequence[ToolDefinition],
+    ) -> AssistantTurn: ...
 
 
 class ConversationMemory(Protocol):

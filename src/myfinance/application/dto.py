@@ -15,6 +15,7 @@ from myfinance.domain.summary import CategoryBalance, DailySummary, PeriodSummar
 
 __all__ = [
     "AccountsAnswer",
+    "AgentAnswer",
     "BankingAnswer",
     "CategoryPlan",
     "ChatReply",
@@ -226,6 +227,17 @@ class SpendingPlanMessage:
     narrative: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class AgentAnswer:
+    """Free-form prose written by the tool-calling agent.
+
+    The numbers inside ``text`` came from tool payloads, which already carry
+    their pt-BR rendering, so presentation renders this verbatim.
+    """
+
+    text: str
+
+
 HandleMessageResult: TypeAlias = (
     RegisteredMessage
     | SummaryMessage
@@ -237,6 +249,7 @@ HandleMessageResult: TypeAlias = (
     | HelpMessage
     | IncomeMessage
     | PeriodDetails
+    | AgentAnswer
 )
 
 

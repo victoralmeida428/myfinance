@@ -1,8 +1,6 @@
-"""Chat, error explanation and connect-token use cases."""
+"""Error explanation and connect-token use cases."""
 
 from __future__ import annotations
-
-from collections.abc import Sequence
 
 from myfinance.application.errors import ProviderError
 from myfinance.application.ports import ConnectTokenProvider, LanguageModel
@@ -10,7 +8,6 @@ from myfinance.application.use_cases.common import run_with_timeout
 from myfinance.domain.models import ChatMessage, ClientUserId, ConnectToken
 
 __all__ = [
-    "ChatUseCase",
     "CreateConnectTokenUseCase",
     "ExplainFailureUseCase",
 ]
@@ -36,21 +33,6 @@ class CreateConnectTokenUseCase:
         return await self._provider.create_connect_token(
             ClientUserId(client_user_id)
         )
-
-
-class ChatUseCase:
-    """Complete a chat conversation through a language model."""
-
-    def __init__(self, model: LanguageModel) -> None:
-        self._model = model
-
-    async def execute(
-        self,
-        messages: Sequence[ChatMessage],
-        *,
-        session_id: str | None = None,
-    ) -> str:
-        return await self._model.complete(messages, session_id=session_id)
 
 
 class ExplainFailureUseCase:

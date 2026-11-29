@@ -32,11 +32,13 @@ class TelegramConversation:
         memory: ConversationMemory | None = None,
         follow_up: FollowUpResolver | None = None,
         explain_failure: ExplainFailureUseCase | None = None,
+        rewrite_follow_ups: bool = True,
     ) -> None:
         self._incoming = incoming
         self._memory = memory
         self._follow_up = follow_up
         self._explain_failure = explain_failure
+        self._rewrite_follow_ups = rewrite_follow_ups
 
     async def respond(self, chat_id: str | None, text: str) -> str:
         """Answer a message, explaining provider failures in plain Portuguese."""
@@ -60,8 +62,11 @@ class TelegramConversation:
     async def _respond(self, chat_id: str | None, text: str) -> str:
         original_text = text
         history = await self._history(chat_id)
+        # The agent reads the history itself, so rewriting an elliptical
+        # follow-up first would only buy a redundant LLM round-trip.
         if (
-            history
+            self._rewrite_follow_ups
+            and history
             and self._follow_up is not None
             and self._follow_up.should_rewrite(text)
         ):
@@ -73,7 +78,7 @@ class TelegramConversation:
                 text = rewritten
 
         await self._remember(chat_id, "user", original_text)
-        reply = await self._incoming.execute(text)
+        reply = await self._incoming.execute(text, history)
         rendered = format_reply(reply)
         await self._remember(chat_id, "assistant", rendered)
         return rendered

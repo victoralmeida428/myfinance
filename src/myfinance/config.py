@@ -25,9 +25,9 @@ class Settings(BaseSettings):
     pluggy_webhook_secret: SecretStr | None = None
     pluggy_item_id: UUID | None = None
     pluggy_connector_name: str | None = None
-    opencode_api_key: SecretStr | None = None
-    opencode_base_url: str = "https://opencode.ai/inference/go/openai/v1"
-    opencode_model: str = "deepseek-v4.1-flash"
+    deepseek_api_key: SecretStr | None = None
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"
     categorizer_api_token: SecretStr | None = None
     categorizer_base_url: str = "https://api.typesafe.ai"
     categorizer_model: str = "jev-latest"
@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     database_path: Path = Path("myfinance.db")
     accounts_file: Path = Path("accounts.toml")
     timezone: str = "America/Sao_Paulo"
+    agent_enabled: bool = False
+    agent_model: str | None = None
+    agent_max_steps: int = 6
+    agent_timeout_seconds: float = 90.0
 
 
 def pluggy_credentials(settings: Settings) -> tuple[UUID, SecretStr]:

@@ -5,6 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.156.3",
     "httpx>=0.28.1",
+    "mcp>=2.3.0",
     "openai>=3.35.1",
     "pluggy-sdk>=1.0.0.post73",
     "pydantic-settings>=2.16.1",

@@ -1,5 +1,6 @@
 """Unit tests for the Telegram update handlers (no network, no real bot)."""
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -113,7 +114,7 @@ class FakeHandleMessage:
         self.calls: list[str] = []
 
     async def execute(
-        self, text: str
+        self, text: str, history: Sequence[ChatMessage] = ()
     ) -> SpendingAnswerMessage | SpendingPlanMessage:
         self.calls.append(text)
         return self._result

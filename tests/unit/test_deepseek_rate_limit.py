@@ -1,4 +1,4 @@
-"""Regression tests for OpenCode rate limiting and fallback call reduction."""
+"""Regression tests for DeepSeek rate limiting and fallback call reduction."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from myfinance.domain.categories import Category
 from myfinance.domain.entries import EntryKind
 from myfinance.domain.models import ChatMessage
 from myfinance.domain.money import Money
-from myfinance.infrastructure.opencode import OpenCodeLanguageModel
+from myfinance.infrastructure.deepseek import DeepSeekLanguageModel
 from myfinance.infrastructure.parsing.composite import CompositeMessageParser
 
 TODAY = date(2026, 10, 20)
@@ -25,7 +25,7 @@ BASE_URL = "https://example.test/v1"
 
 def build_model(
     handler: Callable[[httpx2.Request], httpx2.Response],
-) -> tuple[OpenCodeLanguageModel, dict[str, int]]:
+) -> tuple[DeepSeekLanguageModel, dict[str, int]]:
     """Build a model wired to an in-memory transport that counts requests."""
     counts = {"requests": 0}
 
@@ -38,10 +38,10 @@ def build_model(
     )
     settings = Settings(
         _env_file=None,
-        opencode_api_key="test",
-        opencode_base_url=BASE_URL,
+        deepseek_api_key="test",
+        deepseek_base_url=BASE_URL,
     )
-    model = OpenCodeLanguageModel(settings)
+    model = DeepSeekLanguageModel(settings)
     model._client = _async_openai(client)
     return model, counts
 

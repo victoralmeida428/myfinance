@@ -8,7 +8,7 @@ import pytest
 
 from myfinance.application.errors import ProviderError
 from myfinance.domain.models import ChatMessage
-from myfinance.infrastructure.parsing.follow_up import OpenCodeFollowUpResolver
+from myfinance.infrastructure.parsing.follow_up import LlmFollowUpResolver
 
 HISTORY = (
     ChatMessage(role="user", content="Quanto gastei com Uber?"),
@@ -36,7 +36,7 @@ class FakeLanguageModel:
 
 
 def test_should_rewrite_accepts_short_or_elliptical_messages() -> None:
-    resolver = OpenCodeFollowUpResolver(FakeLanguageModel())
+    resolver = LlmFollowUpResolver(FakeLanguageModel())
 
     assert resolver.should_rewrite("e no cartão?") is True
     assert resolver.should_rewrite("no cartão?") is True
@@ -75,14 +75,14 @@ def test_should_rewrite_accepts_short_or_elliptical_messages() -> None:
     ],
 )
 def test_should_not_rewrite_complete_requests(text: str) -> None:
-    resolver = OpenCodeFollowUpResolver(FakeLanguageModel())
+    resolver = LlmFollowUpResolver(FakeLanguageModel())
 
     assert resolver.should_rewrite(text) is False
 
 
 async def test_rewrite_returns_the_model_answer() -> None:
     model = FakeLanguageModel("quanto gastei de uber no cartão em outubro?")
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     rewritten = await resolver.rewrite("e no cartão?", HISTORY)
 
@@ -91,7 +91,7 @@ async def test_rewrite_returns_the_model_answer() -> None:
 
 async def test_rewrite_includes_the_history_and_current_message_in_the_prompt() -> None:
     model = FakeLanguageModel("pergunta reescrita")
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     await resolver.rewrite("e no cartão?", HISTORY)
 
@@ -103,7 +103,7 @@ async def test_rewrite_includes_the_history_and_current_message_in_the_prompt() 
 
 async def test_system_prompt_asks_for_standalone_brazilian_portuguese() -> None:
     model = FakeLanguageModel("pergunta reescrita")
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     await resolver.rewrite("e no cartão?", HISTORY)
 
@@ -117,7 +117,7 @@ async def test_system_prompt_asks_for_standalone_brazilian_portuguese() -> None:
 
 async def test_blank_text_returns_none_without_calling_the_model() -> None:
     model = FakeLanguageModel("não deveria ser usado")
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     assert await resolver.rewrite("   ", HISTORY) is None
     assert model.calls == []
@@ -125,21 +125,21 @@ async def test_blank_text_returns_none_without_calling_the_model() -> None:
 
 async def test_empty_history_returns_the_trimmed_text() -> None:
     model = FakeLanguageModel("não deveria ser usado")
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     assert await resolver.rewrite("  qual meu saldo?  ", ()) == "qual meu saldo?"
     assert model.calls == []
 
 
 async def test_blank_model_answer_returns_none() -> None:
-    resolver = OpenCodeFollowUpResolver(FakeLanguageModel("   "))
+    resolver = LlmFollowUpResolver(FakeLanguageModel("   "))
 
     assert await resolver.rewrite("e no cartão?", HISTORY) is None
 
 
 async def test_provider_error_propagates() -> None:
     model = FakeLanguageModel(error=ProviderError("provider down"))
-    resolver = OpenCodeFollowUpResolver(model)
+    resolver = LlmFollowUpResolver(model)
 
     with pytest.raises(ProviderError):
         await resolver.rewrite("e no cartão?", HISTORY)

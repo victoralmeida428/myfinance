@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 from myfinance.application.dto import (
     CategoryPlan,
@@ -56,7 +56,12 @@ class GetSpendingPlanUseCase:
             end = last_day
         else:
             start, end = period
+        return await self.execute_window(start, end)
 
+    async def execute_window(
+        self, start: date, end: date
+    ) -> SpendingPlanMessage:
+        """Build the plan for an explicit inclusive window."""
         length = (end - start).days + 1
         previous_end = start - timedelta(days=1)
         previous_start = start - timedelta(days=length)

@@ -5,12 +5,13 @@ SERVICE ?= bot
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install run api test build up down restart logs logs-bot logs-api ps pull deploy accounts-check
+.PHONY: help install run api mcp test build up down restart logs logs-bot logs-api ps pull deploy accounts-check
 
 help:
 	@echo "install  - uv sync"
 	@echo "run      - run the Telegram bot locally"
 	@echo "api      - run FastAPI locally with reload"
+	@echo "mcp      - serve one account's finance tools over MCP (stdio)"
 	@echo "test     - run the test suite"
 	@echo "build    - build the Docker image"
 	@echo "up       - start api+bot with Docker Compose"
@@ -32,6 +33,9 @@ run: accounts-check
 
 api:
 	uv run uvicorn main:app --reload
+
+mcp:
+	uv run python mcp_server.py $(if $(ACCOUNT),--account $(ACCOUNT),)
 
 test:
 	uv run pytest -q

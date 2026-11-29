@@ -17,7 +17,7 @@ from myfinance.application.dto import (
 from myfinance.application.errors import ProviderError
 from myfinance.domain.categories import Category
 from myfinance.infrastructure.parsing.spending_plan import (
-    OpenCodeSpendingPlanNarrator,
+    LlmSpendingPlanNarrator,
 )
 
 
@@ -78,7 +78,7 @@ def make_plan() -> SpendingPlanMessage:
 
 
 async def test_narrative_returns_the_trimmed_model_answer() -> None:
-    narrator = OpenCodeSpendingPlanNarrator(
+    narrator = LlmSpendingPlanNarrator(
         FakeLanguageModel("  Corte transporte e lazer.  ")
     )
 
@@ -89,7 +89,7 @@ async def test_narrative_returns_the_trimmed_model_answer() -> None:
 
 async def test_user_prompt_carries_exactly_the_computed_numbers() -> None:
     model = FakeLanguageModel("narrativa")
-    narrator = OpenCodeSpendingPlanNarrator(model)
+    narrator = LlmSpendingPlanNarrator(model)
 
     await narrator.narrate(make_plan())
 
@@ -130,7 +130,7 @@ async def test_user_prompt_carries_exactly_the_computed_numbers() -> None:
 
 async def test_system_prompt_forbids_inventing_values() -> None:
     model = FakeLanguageModel("narrativa")
-    narrator = OpenCodeSpendingPlanNarrator(model)
+    narrator = LlmSpendingPlanNarrator(model)
 
     await narrator.narrate(make_plan())
 
@@ -141,13 +141,13 @@ async def test_system_prompt_forbids_inventing_values() -> None:
 
 
 async def test_blank_model_answer_returns_none() -> None:
-    narrator = OpenCodeSpendingPlanNarrator(FakeLanguageModel("   "))
+    narrator = LlmSpendingPlanNarrator(FakeLanguageModel("   "))
 
     assert await narrator.narrate(make_plan()) is None
 
 
 async def test_provider_error_propagates() -> None:
-    narrator = OpenCodeSpendingPlanNarrator(
+    narrator = LlmSpendingPlanNarrator(
         FakeLanguageModel(error=ProviderError("provider down"))
     )
 

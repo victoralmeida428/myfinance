@@ -14,7 +14,7 @@ from myfinance.domain.categories import Category
 from myfinance.domain.entries import EntryKind
 from myfinance.domain.money import Money
 from myfinance.infrastructure.parsing.composite import CompositeMessageParser
-from myfinance.infrastructure.parsing.llm import OpenCodeMessageParser
+from myfinance.infrastructure.parsing.llm import LlmMessageParser
 
 TODAY = date(2026, 10, 20)
 USER_TEXT = "jantar ontem 45,50"
@@ -110,7 +110,7 @@ def parsed_message() -> ParsedMessage:
 async def test_classifier_overrides_the_json_category() -> None:
     model = FakeLanguageModel(json_body())
     classifier = FakeClassifier(Category.LAZER)
-    parser = OpenCodeMessageParser(model, classifier)
+    parser = LlmMessageParser(model, classifier)
 
     result = await parser.parse(USER_TEXT, today=TODAY)
 
@@ -121,7 +121,7 @@ async def test_classifier_overrides_the_json_category() -> None:
 
 async def test_json_category_is_used_when_no_classifier_is_given() -> None:
     model = FakeLanguageModel(json_body(category="outros"))
-    parser = OpenCodeMessageParser(model)
+    parser = LlmMessageParser(model)
 
     result = await parser.parse(USER_TEXT, today=TODAY)
 
@@ -131,7 +131,7 @@ async def test_json_category_is_used_when_no_classifier_is_given() -> None:
 
 async def test_invalid_json_returns_none() -> None:
     model = FakeLanguageModel("isto não é json")
-    parser = OpenCodeMessageParser(model)
+    parser = LlmMessageParser(model)
 
     assert await parser.parse(USER_TEXT, today=TODAY) is None
 
@@ -139,7 +139,7 @@ async def test_invalid_json_returns_none() -> None:
 async def test_unrecognized_json_category_falls_back_to_the_classifier() -> None:
     model = FakeLanguageModel(json_body(category="banana"))
     classifier = FakeClassifier(Category.SAUDE)
-    parser = OpenCodeMessageParser(model, classifier)
+    parser = LlmMessageParser(model, classifier)
 
     result = await parser.parse(USER_TEXT, today=TODAY)
 
@@ -150,7 +150,7 @@ async def test_unrecognized_json_category_falls_back_to_the_classifier() -> None
 
 async def test_unrecognized_json_category_without_classifier_returns_none() -> None:
     model = FakeLanguageModel(json_body(category="banana"))
-    parser = OpenCodeMessageParser(model)
+    parser = LlmMessageParser(model)
 
     assert await parser.parse(USER_TEXT, today=TODAY) is None
 
@@ -158,7 +158,7 @@ async def test_unrecognized_json_category_without_classifier_returns_none() -> N
 async def test_invalid_kind_returns_none_even_with_a_classifier() -> None:
     model = FakeLanguageModel(json_body(kind="transferencia"))
     classifier = FakeClassifier(Category.SAUDE)
-    parser = OpenCodeMessageParser(model, classifier)
+    parser = LlmMessageParser(model, classifier)
 
     assert await parser.parse(USER_TEXT, today=TODAY) is None
     assert classifier.calls == []
@@ -166,7 +166,7 @@ async def test_invalid_kind_returns_none_even_with_a_classifier() -> None:
 
 async def test_provider_error_propagates_out_of_the_parser() -> None:
     model = FakeLanguageModel(error=ProviderError("provider down"))
-    parser = OpenCodeMessageParser(model, FakeClassifier(Category.LAZER))
+    parser = LlmMessageParser(model, FakeClassifier(Category.LAZER))
 
     with pytest.raises(ProviderError):
         await parser.parse(USER_TEXT, today=TODAY)
@@ -174,7 +174,7 @@ async def test_provider_error_propagates_out_of_the_parser() -> None:
 
 async def test_system_prompt_carries_today_and_every_category_key() -> None:
     model = FakeLanguageModel(json_body())
-    parser = OpenCodeMessageParser(model)
+    parser = LlmMessageParser(model)
 
     await parser.parse(USER_TEXT, today=TODAY)
 
