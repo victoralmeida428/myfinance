@@ -17,11 +17,33 @@ its own SQLite database.
    `ACCOUNT_<ID>_PLUGGY_CLIENT_ID` and `ACCOUNT_<ID>_PLUGGY_CLIENT_SECRET`.
 
 3. `accounts.toml` and `.env` are git-ignored and never go into the Docker
-   image. The bot mounts `accounts.toml` read-only from the host.
+   image. In Docker the account list travels as `ACCOUNTS_TOML_B64` instead of
+   a mounted file — `make up` and `make deploy` encode the local file for you.
 
 4. Start the bot with `make run` locally or `make up` / `make deploy` in Docker.
-   The bot refuses to start when `accounts.toml` is missing; `make up` and
+   The bot refuses to start when the account list is missing; `make up` and
    `make deploy` also check for the file before starting.
+
+### Deploying where the file cannot be mounted
+
+On a PaaS that clones the repository, `accounts.toml` is simply not there, and
+a bind mount makes it worse: Docker answers a missing source by creating a
+*directory* in its place, which the loader rejects. Pass the document itself
+instead:
+
+```sh
+base64 -w0 accounts.toml
+```
+
+Put the result in `ACCOUNTS_TOML_B64` in the service environment. When it is
+set it replaces the file entirely; relative `database_path` values still
+resolve against `ACCOUNTS_FILE`'s directory, so they land in the data volume.
+
+Note that platform-level variables are not always inherited by services. On
+Dokploy, each service must reference them explicitly in its own Environment
+(`TELEGRAM_BOT_TOKEN=${{project.TELEGRAM_BOT_TOKEN}}`); until it does, the
+generated `.env` is empty. The `${VAR:?}` guards in `compose.yaml` make that
+fail by name up front instead of crash-looping a started container.
 
 ## Agentic chat
 

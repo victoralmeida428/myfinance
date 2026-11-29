@@ -47,16 +47,18 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing - add it to the service environment in Dokploy}
       PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:?missing - add it to the service environment in Dokploy}
       PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:?missing - add it to the service environment in Dokploy}
+      # The account list travels as base64 instead of a mounted file: the file
+      # is git-ignored, so it is absent from a fresh clone, and Docker answers
+      # a missing bind source by creating a directory in its place, which the
+      # loader then rejects. `make up` fills this in from the local
+      # accounts.toml; on a PaaS, set it with `base64 -w0 accounts.toml`.
+      ACCOUNTS_TOML_B64: ${ACCOUNTS_TOML_B64:?missing - run `base64 -w0 accounts.toml` and add the result to the service environment}
+      # Still set, because relative database_path values in the account list
+      # resolve against this file's directory, here /app/data.
       ACCOUNTS_FILE: /app/accounts.toml
       TZ: America/Sao_Paulo
     volumes:
       - ./data:/app/data
-      # accounts.toml is git-ignored, so it is NOT in the repository Dokploy
-      # clones. Create it as a File Mount in the service (Advanced > Volumes)
-      # and point ACCOUNTS_FILE_HOST at wherever Dokploy puts it, usually
-      # ../files/accounts.toml. Without it the bot exits on startup, because a
-      # missing bind source makes Docker create a directory of that name.
-      - ${ACCOUNTS_FILE_HOST:-./accounts.toml}:/app/accounts.toml:ro
     restart: unless-stopped
     init: true
     depends_on:

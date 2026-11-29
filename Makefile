@@ -47,7 +47,7 @@ accounts-check:
 	@test -f accounts.toml || { echo "Missing accounts.toml. Copy accounts.example.toml and chmod 600 accounts.toml."; exit 1; }
 
 up: accounts-check
-	docker compose up -d --build
+	ACCOUNTS_TOML_B64="$$(base64 accounts.toml | tr -d '\n')" docker compose up -d --build
 
 down:
 	docker compose down
@@ -72,4 +72,4 @@ pull:
 
 deploy:
 	git push origin main
-	ssh $(VPS) 'cd $(REMOTE_DIR) && { test -f accounts.toml || { echo "Missing accounts.toml on the VPS."; exit 1; }; } && git pull --ff-only && docker compose up -d --build'
+	ssh $(VPS) 'cd $(REMOTE_DIR) && { test -f accounts.toml || { echo "Missing accounts.toml on the VPS."; exit 1; }; } && git pull --ff-only && ACCOUNTS_TOML_B64="$$(base64 accounts.toml | tr -d "\n")" docker compose up -d --build'

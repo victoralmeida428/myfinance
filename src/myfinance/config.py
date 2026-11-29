@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     telegram_owner_id: int | None = None
     database_path: Path = Path("myfinance.db")
     accounts_file: Path = Path("accounts.toml")
+    accounts_toml_b64: SecretStr | None = None
     timezone: str = "America/Sao_Paulo"
     agent_enabled: bool = False
     agent_model: str | None = None

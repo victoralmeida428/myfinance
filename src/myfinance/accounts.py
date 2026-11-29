@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 import re
 import tomllib
@@ -94,32 +96,86 @@ class AccountProfile:
 
 def load_accounts(settings: Settings) -> tuple[AccountProfile, ...]:
     """Load every configured account, resolving credentials from the environment."""
-    path = settings.accounts_file
-    if not path.exists():
-        raise RuntimeError(
-            f"Missing {path}. Copy accounts.example.toml and keep it secret."
-        )
-    if not path.is_file():
-        raise RuntimeError(f"{path} must be a regular file, not a directory.")
-
-    try:
-        with path.open("rb") as handle:
-            raw = tomllib.load(handle)
-    except tomllib.TOMLDecodeError as exc:
-        raise RuntimeError(f"Invalid TOML in {path}: {exc}") from exc
+    raw, source = _read_document(settings)
 
     try:
         parsed = AccountsFile.model_validate(raw)
     except ValidationError as exc:
-        raise RuntimeError(f"Invalid account configuration in {path}: {exc}") from exc
+        raise RuntimeError(
+            f"Invalid account configuration in {source}: {exc}"
+        ) from exc
 
+    # Relative database paths resolve against the account file's directory,
+    # whether or not the document itself came from that file.
+    root = settings.accounts_file.parent
     environment = _environment(settings)
     profiles = tuple(
-        _build_profile(account, path.parent, settings, environment)
+        _build_profile(account, root, settings, environment)
         for account in parsed.accounts
     )
     _validate_unique(profiles)
     return profiles
+
+
+def _read_document(settings: Settings) -> tuple[dict[str, object], str]:
+    """Return the raw account document and a label naming where it came from.
+
+    ``ACCOUNTS_TOML_B64`` wins over the file. It exists for hosts where
+    mounting a file is the fragile part: Docker answers a missing bind source
+    by creating a directory in its place, and the bot then refuses to start.
+    """
+    inline = settings.accounts_toml_b64
+    if inline is not None and inline.get_secret_value().strip():
+        return _decode_inline(inline.get_secret_value()), "ACCOUNTS_TOML_B64"
+
+    path = settings.accounts_file
+    if path.is_dir():
+        raise RuntimeError(
+            f"{path} is a directory, not a file. Docker creates one in place "
+            "of a bind mount whose source does not exist: mount the real "
+            "file there, or pass its contents in ACCOUNTS_TOML_B64 instead."
+        )
+    if not path.exists():
+        raise RuntimeError(
+            f"Missing {path}. Copy accounts.example.toml and keep it secret, "
+            "or pass its contents in ACCOUNTS_TOML_B64."
+        )
+    if not path.is_file():
+        raise RuntimeError(f"{path} must be a regular file.")
+
+    try:
+        with path.open("rb") as handle:
+            return tomllib.load(handle), str(path)
+    except tomllib.TOMLDecodeError as exc:
+        raise RuntimeError(f"Invalid TOML in {path}: {exc}") from exc
+
+
+def _decode_inline(value: str) -> dict[str, object]:
+    """Decode the base64 TOML carried in ``ACCOUNTS_TOML_B64``.
+
+    Base64 keeps the whole document on one line, which is the only shape an
+    env file reliably round-trips. Whitespace is stripped first so a value the
+    platform wrapped across lines still decodes.
+    """
+    try:
+        decoded = base64.b64decode("".join(value.split()), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise RuntimeError(
+            "ACCOUNTS_TOML_B64 is not valid base64. Generate it with "
+            "`base64 -w0 accounts.toml`."
+        ) from exc
+
+    try:
+        text = decoded.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RuntimeError(
+            "ACCOUNTS_TOML_B64 does not decode to UTF-8 text."
+        ) from exc
+
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise RuntimeError(f"Invalid TOML in ACCOUNTS_TOML_B64: {exc}") from exc
 
 
 def _build_profile(

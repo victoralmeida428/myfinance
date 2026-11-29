@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import textwrap
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from pydantic import SecretStr
 
 from myfinance.accounts import AccountPluggyItem, load_accounts
 from myfinance.config import Settings
@@ -137,10 +139,15 @@ def test_missing_file_fails_loudly(tmp_path: Path) -> None:
 
 
 def test_directory_instead_of_file_fails_loudly(tmp_path: Path) -> None:
+    """Docker leaves a directory here when a bind mount source is missing."""
     (tmp_path / "accounts.toml").mkdir()
 
-    with pytest.raises(RuntimeError, match="regular file"):
+    with pytest.raises(RuntimeError) as error:
         load_accounts(make_settings(tmp_path))
+
+    message = str(error.value)
+    assert "is a directory" in message
+    assert "ACCOUNTS_TOML_B64" in message
 
 
 def test_invalid_toml_fails_loudly(
@@ -331,3 +338,155 @@ def test_duplicate_env_prefix_is_rejected(
 
     with pytest.raises(RuntimeError, match="Duplicate env prefix"):
         load_accounts(make_settings(tmp_path))
+
+
+def encode(content: str) -> str:
+    """Render an accounts document the way the deploy variable carries it."""
+    return base64.b64encode(
+        (textwrap.dedent(content).strip() + "\n").encode("utf-8")
+    ).decode("ascii")
+
+
+ONE_ACCOUNT = """
+[[accounts]]
+id = "maria"
+telegram_user_id = 43
+database_path = "data/maria.db"
+"""
+
+
+def test_the_inline_document_replaces_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A platform can carry the whole document in one environment variable."""
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_ID", str(uuid4()))
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_SECRET", "secret")
+    settings = make_settings(tmp_path).model_copy(
+        update={"accounts_toml_b64": SecretStr(encode(ONE_ACCOUNT))}
+    )
+
+    (profile,) = load_accounts(settings)
+
+    assert profile.id == "maria"
+    # Relative paths still resolve against the accounts_file directory, so the
+    # mounted data volume is reached whether or not the file itself exists.
+    assert profile.settings.database_path == (tmp_path / "data/maria.db").resolve()
+    assert not (tmp_path / "accounts.toml").exists()
+
+
+def test_the_inline_document_wins_over_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_ID", str(uuid4()))
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("ACCOUNT_DOFILE_PLUGGY_CLIENT_ID", str(uuid4()))
+    monkeypatch.setenv("ACCOUNT_DOFILE_PLUGGY_CLIENT_SECRET", "secret")
+    write_accounts(
+        tmp_path / "accounts.toml",
+        """
+        [[accounts]]
+        id = "dofile"
+        telegram_user_id = 99
+        database_path = "dofile.db"
+        """,
+    )
+    settings = make_settings(tmp_path).model_copy(
+        update={"accounts_toml_b64": SecretStr(encode(ONE_ACCOUNT))}
+    )
+
+    (profile,) = load_accounts(settings)
+
+    assert profile.id == "maria"
+
+
+def test_the_inline_document_survives_wrapped_base64(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Some environment editors wrap long values across lines."""
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_ID", str(uuid4()))
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_SECRET", "secret")
+    encoded = encode(ONE_ACCOUNT)
+    wrapped = "\n".join(encoded[index : index + 16] for index in range(0, len(encoded), 16))
+    settings = make_settings(tmp_path).model_copy(
+        update={"accounts_toml_b64": SecretStr(wrapped)}
+    )
+
+    (profile,) = load_accounts(settings)
+
+    assert profile.id == "maria"
+
+
+def test_a_blank_inline_document_falls_back_to_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unset platform variable usually arrives as an empty string."""
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_ID", str(uuid4()))
+    monkeypatch.setenv("ACCOUNT_MARIA_PLUGGY_CLIENT_SECRET", "secret")
+    write_accounts(tmp_path / "accounts.toml", ONE_ACCOUNT)
+    settings = make_settings(tmp_path).model_copy(
+        update={"accounts_toml_b64": SecretStr("   ")}
+    )
+
+    (profile,) = load_accounts(settings)
+
+    assert profile.id == "maria"
+
+
+def test_inline_base64_that_is_not_base64_fails_loudly(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path).model_copy(
+        update={"accounts_toml_b64": SecretStr("[[accounts]] isto nao e base64")}
+    )
+
+    with pytest.raises(RuntimeError, match="not valid base64"):
+        load_accounts(settings)
+
+
+def test_inline_base64_holding_bad_toml_names_the_variable(
+    tmp_path: Path,
+) -> None:
+    settings = make_settings(tmp_path).model_copy(
+        update={
+            "accounts_toml_b64": SecretStr(
+                base64.b64encode(b"not = [").decode("ascii")
+            )
+        }
+    )
+
+    with pytest.raises(RuntimeError, match="Invalid TOML in ACCOUNTS_TOML_B64"):
+        load_accounts(settings)
+
+
+def test_inline_base64_that_is_not_utf8_fails_loudly(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path).model_copy(
+        update={
+            "accounts_toml_b64": SecretStr(
+                base64.b64encode(b"\xff\xfe\x00").decode("ascii")
+            )
+        }
+    )
+
+    with pytest.raises(RuntimeError, match="UTF-8"):
+        load_accounts(settings)
+
+
+def test_an_invalid_inline_account_names_the_variable(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path).model_copy(
+        update={
+            "accounts_toml_b64": SecretStr(
+                encode(
+                    """
+                    [[accounts]]
+                    id = "maria"
+                    telegram_user_id = 43
+                    database_path = "maria.db"
+                    unknown = "typo"
+                    """
+                )
+            )
+        }
+    )
+
+    with pytest.raises(RuntimeError) as error:
+        load_accounts(settings)
+
+    assert "ACCOUNTS_TOML_B64" in str(error.value)
