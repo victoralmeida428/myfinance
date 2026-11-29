@@ -1,10 +1,28 @@
+# Required variables must reach the containers through the environment.
+#
+# On Dokploy, project-level variables are NOT injected automatically: each
+# service has to reference them in its own Environment field, one per line,
+# using Dokploy's project syntax — TELEGRAM_BOT_TOKEN=${{project.TELEGRAM_BOT_TOKEN}}
+# and so on. Dokploy then writes those into the .env file this compose reads.
+#
+# The ${VAR:?...} guards below make a missing variable fail the deploy by name,
+# instead of building and starting a container that dies on a Python traceback.
 services:
   api:
     build: .
     image: myfinance:latest
     command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
-    env_file: .env
+    # Optional settings (DEEPSEEK_API_KEY, CATEGORIZER_API_TOKEN, AGENT_*) and
+    # the per-account ACCOUNT_<ID>_PLUGGY_* pairs ride along here. They are not
+    # listed under `environment` on purpose: compose would turn an unset
+    # variable into an empty string, and "" is not a valid UUID, int or bool
+    # for the typed optional settings.
+    env_file:
+      - path: .env
+        required: false
     environment:
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:?missing - add it to the service environment in Dokploy}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:?missing - add it to the service environment in Dokploy}
       DATABASE_PATH: /app/data/myfinance.db
       TZ: America/Sao_Paulo
     volumes:
@@ -22,13 +40,23 @@ services:
     build: .
     image: myfinance:latest
     command: ["python", "bot.py"]
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing - add it to the service environment in Dokploy}
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:?missing - add it to the service environment in Dokploy}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:?missing - add it to the service environment in Dokploy}
       ACCOUNTS_FILE: /app/accounts.toml
       TZ: America/Sao_Paulo
     volumes:
       - ./data:/app/data
-      - ./accounts.toml:/app/accounts.toml:ro
+      # accounts.toml is git-ignored, so it is NOT in the repository Dokploy
+      # clones. Create it as a File Mount in the service (Advanced > Volumes)
+      # and point ACCOUNTS_FILE_HOST at wherever Dokploy puts it, usually
+      # ../files/accounts.toml. Without it the bot exits on startup, because a
+      # missing bind source makes Docker create a directory of that name.
+      - ${ACCOUNTS_FILE_HOST:-./accounts.toml}:/app/accounts.toml:ro
     restart: unless-stopped
     init: true
     depends_on:
